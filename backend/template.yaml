@@ -1,0 +1,350 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::Serverless-2016-10-31",
+  "Description": "BloodChain autonomous blood clearinghouse and cold-chain custody SLA demo",
+  "Globals": {
+    "Function": {
+      "Runtime": "python3.12",
+      "MemorySize": 256,
+      "Environment": {
+        "Variables": {
+          "UNITS_TABLE": { "Ref": "UnitsTable" },
+          "REQUESTS_TABLE": { "Ref": "RequestsTable" },
+          "EVENTS_TABLE": { "Ref": "EventsTable" },
+          "AWS_REGION_NAME": { "Ref": "AWS::Region" }
+        }
+      }
+    }
+  },
+  "Resources": {
+    "UnitsTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "TableName": "bloodchain-units",
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          { "AttributeName": "unit_id", "AttributeType": "S" }
+        ],
+        "KeySchema": [
+          { "AttributeName": "unit_id", "KeyType": "HASH" }
+        ]
+      }
+    },
+    "RequestsTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "TableName": "bloodchain-requests",
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          { "AttributeName": "request_id", "AttributeType": "S" }
+        ],
+        "KeySchema": [
+          { "AttributeName": "request_id", "KeyType": "HASH" }
+        ]
+      }
+    },
+    "EventsTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "TableName": "bloodchain-custody-events",
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          { "AttributeName": "unit_id", "AttributeType": "S" },
+          { "AttributeName": "event_sk", "AttributeType": "S" },
+          { "AttributeName": "feed_pk", "AttributeType": "S" }
+        ],
+        "KeySchema": [
+          { "AttributeName": "unit_id", "KeyType": "HASH" },
+          { "AttributeName": "event_sk", "KeyType": "RANGE" }
+        ],
+        "GlobalSecondaryIndexes": [
+          {
+            "IndexName": "feed-index",
+            "KeySchema": [
+              { "AttributeName": "feed_pk", "KeyType": "HASH" },
+              { "AttributeName": "event_sk", "KeyType": "RANGE" }
+            ],
+            "Projection": { "ProjectionType": "ALL" }
+          }
+        ]
+      }
+    },
+    "HttpApi": {
+      "Type": "AWS::Serverless::HttpApi",
+      "Properties": {
+        "StageName": "$default",
+        "DefinitionBody": {
+          "openapi": "3.0.1",
+          "info": {
+            "title": "bloodchain-http-api",
+            "version": "1.0"
+          },
+          "paths": {}
+        },
+        "CorsConfiguration": {
+          "AllowOrigins": ["*"],
+          "AllowHeaders": ["Content-Type"],
+          "AllowMethods": ["GET", "POST", "OPTIONS"]
+        }
+      }
+    },
+    "CustodyWorkerFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "FunctionName": "bloodchain-custody-worker",
+        "CodeUri": "src/",
+        "Handler": "custody_worker.handler",
+        "Timeout": 15,
+        "Policies": [
+          {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "dynamodb:GetItem",
+                  "dynamodb:Scan",
+                  "dynamodb:UpdateItem"
+                ],
+                "Resource": [
+                  { "Fn::GetAtt": ["UnitsTable", "Arn"] },
+                  { "Fn::GetAtt": ["RequestsTable", "Arn"] }
+                ]
+              },
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "dynamodb:Query",
+                  "dynamodb:ConditionCheckItem",
+                  "dynamodb:PutItem"
+                ],
+                "Resource": [
+                  { "Fn::GetAtt": ["EventsTable", "Arn"] }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "SweeperFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "FunctionName": "bloodchain-sweeper",
+        "CodeUri": "src/",
+        "Handler": "sweeper_handler.handler",
+        "Timeout": 30,
+        "Policies": [
+          {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "dynamodb:GetItem",
+                  "dynamodb:Scan",
+                  "dynamodb:UpdateItem"
+                ],
+                "Resource": [
+                  { "Fn::GetAtt": ["UnitsTable", "Arn"] },
+                  { "Fn::GetAtt": ["RequestsTable", "Arn"] }
+                ]
+              },
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "dynamodb:Query",
+                  "dynamodb:ConditionCheckItem",
+                  "dynamodb:PutItem"
+                ],
+                "Resource": [
+                  { "Fn::GetAtt": ["EventsTable", "Arn"] }
+                ]
+              }
+            ]
+          }
+        ],
+        "Events": {
+          "ExpirySweepSchedule": {
+            "Type": "Schedule",
+            "Properties": {
+              "Name": "bloodchain-expiry-sweep-schedule",
+              "Schedule": "rate(5 minutes)",
+              "Enabled": true
+            }
+          }
+        }
+      }
+    },
+    "CustodyStateMachine": {
+      "Type": "AWS::Serverless::StateMachine",
+      "Properties": {
+        "Name": "bloodchain-custody-sla",
+        "Type": "STANDARD",
+        "DefinitionUri": "statemachine/bloodchain_custody.asl.json",
+        "DefinitionSubstitutions": {
+          "WorkerArn": { "Fn::GetAtt": ["CustodyWorkerFunction", "Arn"] }
+        },
+        "Policies": [
+          {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": ["lambda:InvokeFunction"],
+                "Resource": { "Fn::GetAtt": ["CustodyWorkerFunction", "Arn"] }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "ApiFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "FunctionName": "bloodchain-api",
+        "CodeUri": "src/",
+        "Handler": "api_handler.handler",
+        "Timeout": 15,
+        "Environment": {
+          "Variables": {
+            "STATE_MACHINE_ARN": { "Ref": "CustodyStateMachine" }
+          }
+        },
+        "Policies": [
+          {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "dynamodb:GetItem",
+                  "dynamodb:Scan",
+                  "dynamodb:PutItem",
+                  "dynamodb:UpdateItem",
+                  "dynamodb:BatchWriteItem"
+                ],
+                "Resource": [
+                  { "Fn::GetAtt": ["UnitsTable", "Arn"] },
+                  { "Fn::GetAtt": ["RequestsTable", "Arn"] }
+                ]
+              },
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "dynamodb:Query",
+                  "dynamodb:Scan",
+                  "dynamodb:ConditionCheckItem",
+                  "dynamodb:PutItem",
+                  "dynamodb:DeleteItem",
+                  "dynamodb:BatchWriteItem"
+                ],
+                "Resource": [
+                  { "Fn::GetAtt": ["EventsTable", "Arn"] }
+                ]
+              },
+              {
+                "Effect": "Allow",
+                "Action": ["dynamodb:Query"],
+                "Resource": [
+                  { "Fn::Sub": "${EventsTable.Arn}/index/feed-index" }
+                ]
+              },
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "states:StartExecution",
+                  "states:ListExecutions"
+                ],
+                "Resource": { "Ref": "CustodyStateMachine" }
+              },
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "states:StopExecution",
+                  "states:DescribeExecution"
+                ],
+                "Resource": {
+                  "Fn::Sub": "arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:execution:bloodchain-custody-sla:*"
+                }
+              }
+            ]
+          }
+        ],
+        "Events": {
+          "GetState": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "HttpApi" },
+              "Path": "/api/state",
+              "Method": "GET",
+              "PayloadFormatVersion": "2.0"
+            }
+          },
+          "PostSweep": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "HttpApi" },
+              "Path": "/api/sweep",
+              "Method": "POST",
+              "PayloadFormatVersion": "2.0"
+            }
+          },
+          "PostLock": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "HttpApi" },
+              "Path": "/api/lock",
+              "Method": "POST",
+              "PayloadFormatVersion": "2.0"
+            }
+          },
+          "PostRaceDemo": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "HttpApi" },
+              "Path": "/api/race-demo",
+              "Method": "POST",
+              "PayloadFormatVersion": "2.0"
+            }
+          },
+          "PostTransferStart": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "HttpApi" },
+              "Path": "/api/transfers/start",
+              "Method": "POST",
+              "PayloadFormatVersion": "2.0"
+            }
+          },
+          "PostTransferChaos": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "HttpApi" },
+              "Path": "/api/transfers/chaos",
+              "Method": "POST",
+              "PayloadFormatVersion": "2.0"
+            }
+          },
+          "PostReset": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "HttpApi" },
+              "Path": "/api/reset",
+              "Method": "POST",
+              "PayloadFormatVersion": "2.0"
+            }
+          }
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "ApiUrl": {
+      "Description": "Base URL for BloodChain HTTP API",
+      "Value": {
+        "Fn::Sub": "https://${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}"
+      }
+    },
+    "StateMachineArn": {
+      "Description": "ARN of BloodChain Step Functions Standard workflow",
+      "Value": { "Ref": "CustodyStateMachine" }
+    }
+  }
+}

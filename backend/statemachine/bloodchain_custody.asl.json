@@ -1,0 +1,128 @@
+{
+  "Comment": "BloodChain 10-state cold-chain custody SLA and autonomous failover workflow",
+  "StartAt": "InitializeCustody",
+  "States": {
+    "InitializeCustody": {
+      "Type": "Task",
+      "Resource": "${WorkerArn}",
+      "Parameters": {
+        "action": "INIT",
+        "unit_id.$": "$.unit_id",
+        "wait_seconds.$": "$.wait_seconds",
+        "execution_arn.$": "$$.Execution.Id",
+        "context.$": "$"
+      },
+      "ResultPath": "$",
+      "Next": "EvaluateThermalSLA"
+    },
+    "EvaluateThermalSLA": {
+      "Type": "Task",
+      "Resource": "${WorkerArn}",
+      "Parameters": {
+        "action": "EVALUATE",
+        "unit_id.$": "$.unit_id",
+        "wait_seconds.$": "$.wait_seconds",
+        "execution_arn.$": "$$.Execution.Id",
+        "context.$": "$"
+      },
+      "ResultPath": "$",
+      "Next": "SLADecision"
+    },
+    "SLADecision": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.decision",
+          "StringEquals": "DELIVER",
+          "Next": "CompleteCustody"
+        },
+        {
+          "Variable": "$.decision",
+          "StringEquals": "SALVAGE_DIVERT",
+          "Next": "ExecuteSalvageDivert"
+        },
+        {
+          "Variable": "$.decision",
+          "StringEquals": "QUARANTINE",
+          "Next": "QuarantineUnit"
+        }
+      ],
+      "Default": "WaitTransitTick"
+    },
+    "WaitTransitTick": {
+      "Type": "Wait",
+      "SecondsPath": "$.wait_seconds",
+      "Next": "EvaluateThermalSLA"
+    },
+    "CompleteCustody": {
+      "Type": "Task",
+      "Resource": "${WorkerArn}",
+      "Parameters": {
+        "action": "COMPLETE",
+        "unit_id.$": "$.unit_id",
+        "wait_seconds.$": "$.wait_seconds",
+        "execution_arn.$": "$$.Execution.Id",
+        "context.$": "$"
+      },
+      "ResultPath": "$",
+      "End": true
+    },
+    "ExecuteSalvageDivert": {
+      "Type": "Task",
+      "Resource": "${WorkerArn}",
+      "Parameters": {
+        "action": "DIVERT",
+        "unit_id.$": "$.unit_id",
+        "wait_seconds.$": "$.wait_seconds",
+        "execution_arn.$": "$$.Execution.Id",
+        "context.$": "$"
+      },
+      "ResultPath": "$",
+      "Next": "LockBackupUnit"
+    },
+    "LockBackupUnit": {
+      "Type": "Task",
+      "Resource": "${WorkerArn}",
+      "Parameters": {
+        "action": "LOCK_BACKUP",
+        "unit_id.$": "$.unit_id",
+        "wait_seconds.$": "$.wait_seconds",
+        "execution_arn.$": "$$.Execution.Id",
+        "context.$": "$"
+      },
+      "ResultPath": "$",
+      "Next": "WaitSalvageArrival"
+    },
+    "WaitSalvageArrival": {
+      "Type": "Wait",
+      "Seconds": 3,
+      "Next": "DeliverSalvagedUnit"
+    },
+    "DeliverSalvagedUnit": {
+      "Type": "Task",
+      "Resource": "${WorkerArn}",
+      "Parameters": {
+        "action": "COMPLETE_SALVAGE",
+        "unit_id.$": "$.unit_id",
+        "wait_seconds.$": "$.wait_seconds",
+        "execution_arn.$": "$$.Execution.Id",
+        "context.$": "$"
+      },
+      "ResultPath": "$",
+      "End": true
+    },
+    "QuarantineUnit": {
+      "Type": "Task",
+      "Resource": "${WorkerArn}",
+      "Parameters": {
+        "action": "QUARANTINE",
+        "unit_id.$": "$.unit_id",
+        "wait_seconds.$": "$.wait_seconds",
+        "execution_arn.$": "$$.Execution.Id",
+        "context.$": "$"
+      },
+      "ResultPath": "$",
+      "End": true
+    }
+  }
+}

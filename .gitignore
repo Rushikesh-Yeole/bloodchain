@@ -1,1 +1,27 @@
+# Local-only planning & research notes
 /docs/
+
+# Environment & AWS credentials/build artifacts
+.env
+.env.*
+!.env.example
+.aws/
+.aws-sam/
+
+# Python
+__pycache__/
+*.pyc
+
+# Frontend & packaging
+node_modules/
+dist/
+*.zip
+*.tsbuildinfo
+
+# Local IDE & OS files
+.vscode/
+.idea/
+*.swp
+*.log
+.DS_Store
+Thumbs.db
