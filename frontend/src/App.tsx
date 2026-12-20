@@ -198,188 +198,122 @@ export function App(): React.JSX.Element {
   const summary = snapshot?.summary;
 
   return (
-    <div className="flex min-h-dvh flex-col bg-slate-950 text-slate-100 xl:h-dvh xl:overflow-hidden">
-      <header className="shrink-0 border-b border-slate-800 bg-slate-950/95 px-3 py-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-2">
-              <span
-                className="flex h-7 w-7 items-center justify-center rounded-md border border-cyan-500/40 bg-cyan-500/15 text-xs font-black text-cyan-300"
-                aria-hidden="true"
-              >
-                BC
-              </span>
-              <div>
-                <h1 className="text-sm font-bold leading-tight tracking-tight text-slate-100">
-                  BloodChain
-                </h1>
-                <p className="text-[11px] leading-tight text-slate-400">
-                  Autonomous Blood Clearinghouse &amp; Cold-Chain SLA
-                </p>
-              </div>
-            </div>
-
-            {snapshot ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-medium text-emerald-200">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                Simulated Telemetry · Live AWS {snapshot.aws_region}
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900 px-2.5 py-0.5 text-[10px] font-medium text-slate-400">
-                <span className="h-1.5 w-1.5 rounded-full bg-slate-500" />
-                {configError ? 'API Config Error' : 'Connecting to AWS API…'}
-              </span>
-            )}
-
-            {snapshot && isStale && (
-              <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-200">
-                Stale Snapshot
-              </span>
-            )}
+    <div className="app-shell">
+      <header className="masthead">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M16 5C13 10 7 15 7 21a9 9 0 0 0 18 0c0-6-6-11-9-16Z" fill="currentColor" />
+              <path d="M16 15v10m-5-5h10" stroke="white" strokeWidth="2.2" strokeLinecap="round" />
+            </svg>
+          </span>
+          <div>
+            <h1>BloodChain</h1>
+            <p>Autonomous blood clearinghouse &amp; cold-chain SLA</p>
           </div>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5">
-              <div className="rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[10px]">
-                <span className="text-slate-400">At Risk </span>
-                <span className="mono-num font-bold text-amber-300">
-                  {summary ? summary.at_risk_count : '—'}
-                </span>
-              </div>
-              <div className="rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[10px]">
-                <span className="text-slate-400">In Transit </span>
-                <span className="mono-num font-bold text-cyan-300">
-                  {summary ? summary.in_transit_count : '—'}
-                </span>
-              </div>
-              <div className="rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[10px]">
-                <span className="text-slate-400">Units Salvaged </span>
-                <span className="mono-num font-bold text-emerald-300">
-                  {summary ? summary.salvaged_count : '—'}
-                </span>
-              </div>
-              <div className="rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[10px]">
-                <span className="text-slate-400">Backups Locked </span>
-                <span className="mono-num font-bold text-amber-200">
-                  {summary ? summary.backup_locked_requests : '—'}
-                </span>
-              </div>
-            </div>
+        <div className="connection-status">
+          <span className={snapshot ? 'connection connected' : 'connection'}>
+            <span className="status-dot" aria-hidden="true" />
+            {snapshot
+              ? `Simulated Telemetry · Live AWS ${snapshot.aws_region}`
+              : configError ? 'API Config Error' : 'Connecting to AWS API…'}
+          </span>
+          {snapshot && isStale && <span className="status-pill tone-warn">Stale Snapshot</span>}
+        </div>
 
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleSweep}
-                disabled={busy || Boolean(configError)}
-                className="rounded-md border border-cyan-400/50 bg-cyan-500/20 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/30 disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                {busy ? 'Working…' : 'Run Sweep Now'}
-              </button>
-              <button
-                type="button"
-                onClick={handleReset}
-                disabled={busy || Boolean(configError)}
-                className="rounded-md border border-slate-700 bg-transparent px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-500 hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                Reset Demo
-              </button>
-            </div>
-          </div>
+        <div className="header-actions">
+          <button className="button button-secondary" type="button" onClick={handleReset}
+            disabled={busy || Boolean(configError)}>
+            Reset Demo
+          </button>
+          <button className="button button-primary" type="button" onClick={handleSweep}
+            disabled={busy || Boolean(configError)}>
+            {busy ? 'Working…' : 'Run Sweep Now'}
+          </button>
         </div>
       </header>
 
+      <div className="overview" aria-label="Network summary">
+        <div className="overview-label">
+          <span className="overview-title">Network overview</span>
+          <span className="muted">{snapshot ? `${snapshot.banks.length} banks · ${snapshot.units.length} units` : 'Awaiting live state'}</span>
+        </div>
+        {([
+          ['At Risk', summary?.at_risk_count, 'warn'],
+          ['In Transit', summary?.in_transit_count, 'active'],
+          ['Units Salvaged', summary?.salvaged_count, 'safe'],
+          ['Backups Locked', summary?.backup_locked_requests, 'safe'],
+        ] as const).map(([label, count, tone]) => (
+          <div className="overview-metric" key={label}>
+            <span className={`overview-value ${count ? `tone-${tone}` : ''}`}>{count ?? '—'}</span>
+            <span className="overview-metric-label">{label}</span>
+          </div>
+        ))}
+      </div>
+
       {configError && (
-        <div
-          role="alert"
-          className="mx-3 mt-3 rounded-md border border-rose-500/50 bg-rose-950/60 px-3 py-2 text-xs text-rose-200"
-        >
-          <span className="font-semibold text-rose-100">Configuration error: </span>
-          {configError}
+        <div role="alert" className="alert-banner">
+          <div><strong>Configuration error:</strong> {configError}</div>
         </div>
       )}
 
       {!configError && error && (
-        <div
-          role="alert"
-          className="mx-3 mt-3 flex items-start justify-between gap-3 rounded-md border border-rose-500/50 bg-rose-950/60 px-3 py-2 text-xs text-rose-200"
-        >
+        <div role="alert" className="alert-banner">
           <div>
-            <span className="font-semibold text-rose-100">API error: </span>
-            {error}
+            <strong>API error:</strong> {error}
             {snapshot && isStale && (
-              <span className="ml-2 text-amber-200">
-                Showing last good snapshot (stale).
-              </span>
+              <span className="tone-warn"> Showing last good snapshot (stale).</span>
             )}
           </div>
-          <button
-            type="button"
-            onClick={() => setError(null)}
-            aria-label="Dismiss error alert"
-            className="shrink-0 rounded border border-rose-500/40 px-1.5 py-0.5 text-[10px] font-semibold text-rose-100 hover:bg-rose-500/20"
-          >
+          <button type="button" onClick={() => setError(null)}
+            aria-label="Dismiss error alert" className="button button-small button-secondary">
             Dismiss
           </button>
         </div>
       )}
 
-      <main className="min-h-0 flex-1 p-3">
+      <main className="workspace">
         {!snapshot ? (
-          <div className="flex h-full min-h-[280px] items-center justify-center rounded-lg border border-dashed border-slate-800 bg-slate-900/40 p-6 text-center">
+          <div className="connection-empty">
             {configError ? (
-              <div className="max-w-md space-y-1.5">
-                <p className="text-sm font-semibold text-rose-200">
-                  Live API endpoint required
-                </p>
-                <p className="text-xs text-slate-400">
-                  No mock fallback is enabled. Configure <code className="mono-num text-slate-200">VITE_API_URL</code> with your deployed HTTPS API Gateway URL and reload.
-                </p>
-              </div>
+              <>
+                <h2>Live API endpoint required</h2>
+                <p>No mock fallback is enabled. Configure <code className="mono-num">VITE_API_URL</code> with your deployed HTTPS API Gateway URL and reload.</p>
+              </>
             ) : error ? (
-              <div className="max-w-md space-y-2">
-                <p className="text-sm font-semibold text-rose-200">
-                  Unable to reach BloodChain API
-                </p>
-                <p className="text-xs text-slate-400">{error}</p>
-                <button
-                  type="button"
-                  onClick={() => void fetchLatest(true, false)}
-                  className="rounded-md border border-cyan-400/50 bg-cyan-500/20 px-3 py-1.5 text-xs font-semibold text-cyan-100 hover:bg-cyan-500/30"
-                >
-                  Retry Connection
-                </button>
-              </div>
+              <>
+                <h2>Unable to reach BloodChain API</h2>
+                <p>{error}</p>
+                <button type="button" onClick={() => void fetchLatest(true, false)}
+                  className="button button-primary">Retry Connection</button>
+              </>
             ) : (
-              <div className="space-y-1.5">
-                <div className="mx-auto h-5 w-5 animate-spin rounded-full border-2 border-slate-700 border-t-cyan-400" />
-                <p className="text-xs text-slate-400">Loading live AWS corridor state…</p>
-              </div>
+              <>
+                <div className="loading-spinner" />
+                <p>Loading live AWS corridor state…</p>
+              </>
             )}
           </div>
         ) : (
-          <div className="grid h-full min-h-0 grid-cols-1 gap-3 xl:grid-cols-12">
-            <div className="flex min-h-0 flex-col xl:col-span-4">
-              <NetworkPanel
-                state={snapshot}
-                race={race}
-                busy={busy}
-                selectedId={selectedUnit?.unit_id}
-                onRace={handleRace}
-                onSelect={setSelectedId}
-                onStart={handleStart}
-              />
-            </div>
-            <div className="flex min-h-0 flex-col xl:col-span-5">
-              <CorridorPanel
-                state={snapshot}
-                unit={selectedUnit}
-                busy={busy}
-                onChaos={handleChaos}
-              />
-            </div>
-            <div className="flex min-h-0 flex-col xl:col-span-3">
-              <ProofFeedPanel state={snapshot} />
-            </div>
+          <div className="workspace-grid">
+            <NetworkPanel
+              state={snapshot}
+              race={race}
+              busy={busy}
+              selectedId={selectedUnit?.unit_id}
+              onRace={handleRace}
+              onSelect={setSelectedId}
+              onStart={handleStart}
+            />
+            <CorridorPanel
+              state={snapshot}
+              unit={selectedUnit}
+              busy={busy}
+              onChaos={handleChaos}
+            />
+            <ProofFeedPanel state={snapshot} />
           </div>
         )}
       </main>

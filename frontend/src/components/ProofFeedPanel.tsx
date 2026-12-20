@@ -5,18 +5,11 @@ export interface ProofFeedPanelProps {
   state: State;
 }
 
-const SEVERITY_STYLES: Record<CustodyEvent['severity'], string> = {
-  INFO: 'border-slate-700 bg-slate-800/80 text-slate-300',
-  WARN: 'border-amber-500/40 bg-amber-500/15 text-amber-200',
-  CRITICAL: 'border-rose-500/50 bg-rose-500/20 text-rose-200',
-  SUCCESS: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200',
-};
-
-const BORDER_ACCENT: Record<CustodyEvent['severity'], string> = {
-  INFO: 'border-l-slate-600',
-  WARN: 'border-l-amber-400',
-  CRITICAL: 'border-l-rose-500',
-  SUCCESS: 'border-l-emerald-400',
+const SEVERITY_TONE: Record<CustodyEvent['severity'], string> = {
+  INFO: 'active',
+  WARN: 'warn',
+  CRITICAL: 'danger',
+  SUCCESS: 'safe',
 };
 
 function formatTime(iso: string): string {
@@ -32,72 +25,49 @@ function formatTime(iso: string): string {
 
 export function ProofFeedPanel({ state }: ProofFeedPanelProps) {
   return (
-    <section
-      aria-label="AWS custody proof feed"
-      className="flex min-h-0 flex-col rounded-lg border border-slate-800 bg-slate-900/60"
-    >
-      <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-3 py-2.5">
-        <div>
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
-            AWS Proof Feed
-          </h2>
-          <p className="text-[11px] text-slate-400">SHA-256 hash-chained custody log</p>
-        </div>
-        <span className="mono-num rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300">
-          {state.events.length} events
-        </span>
+    <section aria-label="AWS custody proof feed" className="proof-panel">
+      <div className="section-heading">
+        <h2>AWS Proof Feed</h2>
+        <span className="count-label">{state.events.length} events</span>
       </div>
-
-      <div className="panel-scroll min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+      <p className="proof-subtitle">SHA-256 hash-chained custody log</p>
+      <div className="proof-list panel-scroll">
         {state.events.length === 0 ? (
-          <div className="rounded-md border border-dashed border-slate-800 bg-slate-950/50 p-4 text-center text-xs text-slate-500">
-            No custody events recorded yet. Run <span className="text-slate-300">Reset Demo</span> or{' '}
-            <span className="text-slate-300">Run Sweep Now</span>.
+          <div className="proof-empty">
+            <span className="empty-text">No custody events recorded yet.</span>
+            <p>Run Reset Demo or Run Sweep Now to begin.</p>
           </div>
         ) : (
-          state.events.map((ev) => (
-            <article
-              key={`${ev.unit_id}:${ev.event_sk}`}
-              className={`rounded-md border border-slate-800 border-l-2 bg-slate-950/75 p-2.5 text-[11px] ${BORDER_ACCENT[ev.severity]}`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold tracking-wide ${SEVERITY_STYLES[ev.severity]}`}
-                >
-                  {ev.action}
-                </span>
-                <time
-                  dateTime={ev.created_at}
-                  title={ev.created_at}
-                  className="mono-num shrink-0 text-[10px] text-slate-500"
-                >
-                  {formatTime(ev.created_at)}
-                </time>
+          state.events.map((event) => (
+            <article key={`${event.unit_id}:${event.event_sk}`} className="proof-event">
+              <span className={`event-dot tone-${SEVERITY_TONE[event.severity]}`} aria-hidden="true" />
+              <div className="event-top">
+                <strong className={`event-action tone-${SEVERITY_TONE[event.severity]}`} title={event.action}>
+                  {event.action.replace(/_/g, ' ')}
+                </strong>
+                <time dateTime={event.created_at} title={event.created_at}>{formatTime(event.created_at)}</time>
               </div>
-
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                <span className="rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-[9px] font-medium text-cyan-200">
-                  {ev.aws_primitive}
+              <span className="primitive-tag">{event.aws_primitive}</span>
+              <details className="event-details">
+                <summary aria-label={`Details for ${event.action} on ${event.unit_id}`}>
+                  <span className="event-message">{event.message}</span>
+                  <span className="event-chevron" aria-hidden="true">›</span>
+                </summary>
+                <div className="event-expanded">
+                  <span className="muted">{event.unit_id} · {event.actor}</span>
+                  <span>Previous hash</span>
+                  <code>{event.prev_hash}</code>
+                  <span>SHA-256</span>
+                  <code>{event.event_hash}</code>
+                </div>
+              </details>
+              <div className="event-footer">
+                <span className="event-hash" title={`Full SHA-256: ${event.event_hash}`}>
+                  #{event.event_hash.slice(0, 16)}
                 </span>
-                <span className="mono-num text-[10px] text-slate-400">{ev.unit_id}</span>
-              </div>
-
-              <p className="mt-1.5 leading-snug text-slate-200">{ev.message}</p>
-
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-1.5 text-[10px]">
-                <span className="mono-num text-slate-500" title={`Full SHA-256: ${ev.event_hash}`}>
-                  #{ev.event_hash.slice(0, 16)}
-                </span>
-                {ev.execution_arn && (
-                  <a
-                    href={consoleUrl(ev.execution_arn, state.aws_region)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={ev.execution_arn}
-                    className="mono-num text-cyan-300 underline decoration-cyan-500/40 underline-offset-2 transition hover:text-cyan-200"
-                  >
-                    SFN ↗
-                  </a>
+                {event.execution_arn && (
+                  <a href={consoleUrl(event.execution_arn, state.aws_region)}
+                    target="_blank" rel="noopener noreferrer" title={event.execution_arn}>SFN ↗</a>
                 )}
               </div>
             </article>
